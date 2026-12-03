@@ -1,0 +1,17 @@
+{
+  "name": "Kage — Evolua nas sombras",
+  "short_name": "Kage",
+  "description": "Sistema de missões e ranks calibrado no seu desempenho real.",
+  "lang": "pt-BR",
+  "start_url": "./index.html#missoes",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#05070f",
+  "theme_color": "#05070f",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
