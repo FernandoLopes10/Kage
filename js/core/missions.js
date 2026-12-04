@@ -1,4 +1,5 @@
-import { TEMPLATES, XP_BASE, BALANCE_TEMPLATE, BALANCE_LOAD } from '../data/missions.js';
+import { TEMPLATES, XP_BASE, BALANCE_TEMPLATE, BALANCE_LOAD, MAX_EVAL_PER_DAY } from '../data/missions.js';
+import { missingCategories } from './evaluation.js';
 import { DIM_LABELS } from './rank.js';
 
 export function weekdayOf(dateISO) {
@@ -48,6 +49,14 @@ export function generateDay(state, dateISO) {
     pen.title = `PENALIDADE — ${pen.title}`;
     list.push(pen);
   }
+  for (const c of missingCategories(state).slice(0, MAX_EVAL_PER_DAY)) {
+    list.push({
+      id: `${dateISO}:avaliacao:${c.cat}`, tpl: 'avaliacao', dim: c.dim, cat: c.cat, kind: 'avaliacao', xp: XP_BASE.avaliacao,
+      progress: 0, done: false, target: 1, unit: 'teste', minutes: 0,
+      title: `Avaliação de ${DIM_LABELS[c.dim]}: ${c.label}`, hint: c.hint,
+    });
+  }
+
   const month = dateISO.slice(0, 7);
   if (Number(dateISO.slice(8, 10)) <= 7 && state.lastRetestMonth !== month && ov.weakest) {
     list.push({

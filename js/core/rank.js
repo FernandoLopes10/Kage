@@ -5,19 +5,21 @@ export const DIM_LABELS = { forca: 'Força', resistencia: 'Resistência', foco: 
 export const SEAL_DAYS = 14;
 
 /**
- * Rank geral = média dos estágios (arredondada para baixo), com regra de equilíbrio:
- * diferença de 2 classes → aviso; 3+ → a promoção trava no rank anterior.
+ * Rank geral = média dos estágios das dimensões avaliadas (arredondada para baixo), com regra de equilíbrio:
+ * diferença de 2 classes → aviso; 3+ → a promoção trava no rank anterior. Dimensões nulas ficam de fora.
  */
 export function overallRank(stages, prevOverall = 1) {
-  const vals = DIMENSIONS.map(d => clampStage(stages[d] ?? 1));
+  const dims = DIMENSIONS.filter(d => stages[d] !== null && stages[d] !== undefined);
+  const vals = dims.map(d => clampStage(stages[d]));
+  if (!vals.length) return { stage: 1, balance: 'ok', weakest: null, strongest: null, gap: 0 };
   const avg = Math.floor(vals.reduce((a, b) => a + b, 0) / vals.length);
-  let weakest = DIMENSIONS[0];
-  let strongest = DIMENSIONS[0];
-  DIMENSIONS.forEach((d, i) => {
-    if (vals[i] < clampStage(stages[weakest] ?? 1)) weakest = d;
-    if (vals[i] > clampStage(stages[strongest] ?? 1)) strongest = d;
+  let weakest = dims[0];
+  let strongest = dims[0];
+  dims.forEach((d, i) => {
+    if (vals[i] < clampStage(stages[weakest])) weakest = d;
+    if (vals[i] > clampStage(stages[strongest])) strongest = d;
   });
-  const gap = classIndex(stages[strongest] ?? 1) - classIndex(stages[weakest] ?? 1);
+  const gap = classIndex(stages[strongest]) - classIndex(stages[weakest]);
   const balance = gap >= 3 ? 'travado' : gap === 2 ? 'aviso' : 'ok';
   const stage = balance === 'travado' ? Math.min(avg, clampStage(prevOverall)) : avg;
   return { stage, balance, weakest, strongest, gap };

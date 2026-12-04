@@ -17,6 +17,15 @@ Para usar em outro celular, basta abrir o mesmo endereço. Cada aparelho tem o s
 
 > Alternativa rápida para testar: em app.netlify.com/drop, arraste a pasta inteira. O site sai na hora (crie uma conta para ele não expirar).
 
+## Atualizar para uma versão nova
+
+1. No repositório do GitHub, clique em **Add file → Upload files**.
+2. Arraste de novo **todo o conteúdo** da pasta nova (arquivos e as pastas `css`, `js`, `icons`). O GitHub substitui os arquivos com o mesmo nome.
+3. Clique em **Commit changes** e espere 1 a 2 minutos.
+4. No celular, abra o Kage e **feche e abra de novo** (às vezes duas vezes). O app troca de versão sozinho e os seus dados são migrados automaticamente.
+
+Por segurança, antes de atualizar, exporte um backup em **Mais → Backup → Exportar**.
+
 ## Testar no PC
 
 ```bash
@@ -36,6 +45,8 @@ python3 -m http.server 8080
 | Reincidência | Aviso → Advertência → Punição → Perigo → Zona de Penalidade (24 h, senão Disciplina −1) |
 | Selo | 14 dias sem registro numa dimensão → selada até o reteste (queda máxima de 1 estágio) |
 | Semanais | Treinos, 8 sessões de foco e 80% das missões; 40 XP cada, no domingo |
+| Testes pendentes | "Nunca fiz / não sei" deixa o teste pendente: dimensão não avaliada (fora do Rank) ou provisória, e uma missão de avaliação opcional (30 XP) |
+| Fichas | Fichas de treino com séries × repetições, sugeridas por dia; o registro abre com as últimas cargas |
 
 **Importante:** dias sem abrir o app e sem descanso declarado contam como falha. Antes de viajar, declare **imprevisto** em *Mais → Declarar descanso*.
 
@@ -56,8 +67,9 @@ Para editar personagens, normas ou missões, altere os arquivos em `js/data/` e,
 ## Testes
 
 ```bash
-node --test                 # 62 testes das regras
+node --test                 # 82 testes das regras
 python3 tools/smoke.py      # percorre a interface no Chrome (requer Playwright)
+python3 tools/smoke.py /tmp/shots backup-v1.json   # também testa a migração de um backup antigo
 ```
 
 ## Créditos

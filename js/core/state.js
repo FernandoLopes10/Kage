@@ -3,8 +3,10 @@ import { stageFromScore } from './scale.js';
 import { overallRank, applyRetest, DIMENSIONS } from './rank.js';
 import { grantXp } from './progress.js';
 import { generateDay, onMissionDone } from './missions.js';
+import { CATEGORIES, categoryOf, dimensionStatus } from './evaluation.js';
+import { LIFT_RATIOS } from '../data/norms.js';
 
-export const STATE_VERSION = 1;
+export const STATE_VERSION = 2;
 const AUDIT_MAX = 500;
 
 // Exercícios do banco que alimentam as normas de força.
@@ -46,11 +48,22 @@ export function scoreForStage(stage) {
   return stage >= 16 ? 90 : Math.max(0, (stage - 1) * 6);
 }
 
+/** Nota da dimensão ou null quando não há nenhum teste. */
+export function scoreOrNull(result) {
+  return Object.keys(result.parts || {}).length ? result.score : null;
+}
+
 export function recomputeStages(state) {
   const stages = {};
-  for (const d of DIMENSIONS) stages[d] = stageFromScore(state.scores[d], (state.sProg && state.sProg[d]) || {});
+  const status = {};
+  for (const d of DIMENSIONS) {
+    const sc = state.scores[d];
+    stages[d] = sc === null || sc === undefined ? null : stageFromScore(sc, (state.sProg && state.sProg[d]) || {});
+    status[d] = dimensionStatus(state, d);
+  }
   const prev = state.overall ? state.overall.stage : 18;
-  return { ...state, stages, overall: overallRank(stages, prev) };
+  const overall = { ...overallRank(stages, prev), provisional: DIMENSIONS.some(d => status[d] !== 'avaliada') };
+  return { ...state, stages, status, overall };
 }
 
 /** Força a dimensão para um estágio menor (penalidade ou reteste). */
@@ -67,8 +80,8 @@ export function setStageDown(state, dim, stage) {
 export function newState(cal, today) {
   const { profile, tests = {}, focusAnswers, focusMin, discAnswers, trainDays, settings = {} } = cal;
   const scores = {
-    forca: strengthScore(profile, tests).score,
-    resistencia: enduranceScore(profile, tests).score,
+    forca: scoreOrNull(strengthScore(profile, tests)),
+    resistencia: scoreOrNull(enduranceScore(profile, tests)),
     foco: focusScore(focusAnswers, focusMin).score,
     disciplina: disciplineInitialScore(discAnswers, trainDays).score,
   };
@@ -78,6 +91,7 @@ export function newState(cal, today) {
   let state = {
     version: STATE_VERSION,
     createdAt: today,
+    hunterName: String(cal.hunterName || '').trim().slice(0, 24),
     profile: { ...profile },
     calibration: { tests, focusAnswers, focusMin, discAnswers, trainDays, date: today },
     settings: { minutesPerDay: settings.minutesPerDay || 60, gymDays: settings.gymDays || [], restDays: {} },
@@ -91,7 +105,7 @@ export function newState(cal, today) {
     templateLoad: {}, templateCount: {}, difficulty: 1, lastDifficultyAdjust: today,
     xp: 0, xpTotal: 0, xpDebt: 0, streak: 0, recidivism: 0, bonusBlockedUntil: null,
     pendingExtra: false, penalty: null, titles: [], weeklyClosed: {}, lastRetestMonth: today.slice(0, 7),
-    tasks: [], goals: [], trainingLog: [], history: {}, days: {}, audit: [],
+    tasks: [], goals: [], trainingLog: [], fichas: [], workouts: [], history: {}, days: {}, audit: [],
     lastClosed: addDays(today, -1),
   };
   state = recomputeStages(state);
@@ -143,6 +157,11 @@ export function autoProgress(state, date) {
   let s = state;
   for (const m of day.missions) {
     if (m.done) continue;
+    if (m.kind === 'avaliacao') {
+      const c = categoryOf(m.cat);
+      if (c && c.has(s.maxes || {})) s = completeMission(s, m.id, date);
+      continue;
+    }
     const value = m.tpl === 'tarefas' ? tasksDone : m.tpl === 'treino_forca' ? sets : m.tpl === 'cardio' ? cardioMin : null;
     if (value === null) continue;
     s = updateMission(s, date, m.id, x => ({ ...x, progress: value }));
@@ -177,13 +196,13 @@ function strengthFromMaxes(state) {
   const t = { lifts };
   if (isNum(state.maxes.pushups)) t.pushups = state.maxes.pushups;
   if (isNum(state.maxes.pullups)) t.pullups = state.maxes.pullups;
-  return strengthScore(state.profile, t).score;
+  return scoreOrNull(strengthScore(state.profile, t));
 }
 
 function enduranceFromMaxes(state) {
   const t = {};
   for (const k of ['cooperM', 'plankSec', 'situps1min']) if (isNum(state.maxes[k])) t[k] = state.maxes[k];
-  return enduranceScore(state.profile, t).score;
+  return scoreOrNull(enduranceScore(state.profile, t));
 }
 
 /** Registra treino. Atualiza máximos e eleva notas (nunca reduz). */
@@ -208,54 +227,88 @@ export function logTraining(state, entry) {
     if (d12 > (s.maxes.cooperM || 0)) s.maxes.cooperM = d12;
   }
 
-  const forca = strengthFromMaxes(s);
-  const resistencia = enduranceFromMaxes(s);
   const scores = { ...s.scores };
-  if (forca > scores.forca) scores.forca = forca;
-  if (resistencia > scores.resistencia) scores.resistencia = resistencia;
-  if (scores.forca !== s.scores.forca || scores.resistencia !== s.scores.resistencia) {
-    const before = { ...s.scores };
-    s = recomputeStages({ ...s, scores });
+  for (const [d, v] of [['forca', strengthFromMaxes(s)], ['resistencia', enduranceFromMaxes(s)]]) {
+    if (v !== null && (scores[d] === null || scores[d] === undefined || v > scores[d])) scores[d] = v;
+  }
+  const before = { ...s.scores };
+  s = recomputeStages({ ...s, scores });
+  if (scores.forca !== before.forca || scores.resistencia !== before.resistencia) {
     s = audit(s, e.date, 'nota', { treino: e.name }, 'Registro de treino só eleva a nota', { antes: before, depois: s.scores });
   }
   return autoProgress(s, e.date);
 }
 
-// ---------- reteste ----------
-/** Reavaliação de uma dimensão: sobe livre, cai no máximo 1 estágio; tira o selo. */
-export function applyRetestResult(state, dim, newTests, date) {
-  const p = state.profile;
+// ---------- avaliação / reteste ----------
+/**
+ * Registra provas de uma dimensão. Dimensão provisória ou não avaliada: recalcula livre.
+ * Dimensão já avaliada (reteste): sobe livre, cai no máximo 1 estágio. Tira o selo.
+ */
+export function applyEvaluation(state, dim, newTests, date) {
+  const statusBefore = dimensionStatus(state, dim);
+  const m = { ...state.maxes, bestLifts: { ...(state.maxes.bestLifts || {}) } };
+  for (const l of newTests.lifts || []) {
+    if (LIFT_RATIOS[l.lift] && isNum(l.kg) && isNum(l.reps)) m.bestLifts[l.lift] = Math.round(epley1RM(l.kg, l.reps) * 10) / 10;
+  }
+  for (const k of ['pushups', 'pullups', 'plankSec', 'situps1min', 'cooperM', 'focusMin']) if (isNum(newTests[k])) m[k] = newTests[k];
+  if (isNum(newTests.run3kSec)) m.cooperM = Math.round(cooperFrom3k(newTests.run3kSec));
+  let s = { ...state, maxes: m, sealed: { ...state.sealed, [dim]: false }, lastActivity: { ...state.lastActivity, [dim]: date } };
+
+  const cal = state.calibration || {};
   let score;
-  if (dim === 'forca') score = strengthScore(p, { ...state.calibration.tests, ...newTests }).score;
-  else if (dim === 'resistencia') score = enduranceScore(p, { ...pick(state.maxes, ['plankSec', 'situps1min']), ...newTests }).score;
-  else if (dim === 'foco') score = focusScore(newTests.focusAnswers || state.calibration.focusAnswers, newTests.focusMin).score;
-  else score = disciplineInitialScore(newTests.discAnswers || state.calibration.discAnswers, newTests.trainDays).score;
+  if (dim === 'forca') score = strengthFromMaxes(s);
+  else if (dim === 'resistencia') score = enduranceFromMaxes(s);
+  else if (dim === 'foco') score = focusScore(newTests.focusAnswers || cal.focusAnswers, m.focusMin).score;
+  else score = disciplineInitialScore(newTests.discAnswers || cal.discAnswers, isNum(newTests.trainDays) ? newTests.trainDays : cal.trainDays).score;
 
   const old = state.stages[dim];
-  const target = applyRetest(old, stageFromScore(score, (state.sProg && state.sProg[dim]) || {}));
-  let s = { ...state, sealed: { ...state.sealed, [dim]: false }, lastActivity: { ...state.lastActivity, [dim]: date } };
-  if (target >= old) s = recomputeStages({ ...s, scores: { ...s.scores, [dim]: Math.max(score, scoreForStage(target)) } });
-  else s = setStageDown(s, dim, target);
-  if (dim === 'resistencia') {
-    const m = { ...s.maxes };
-    for (const k of ['cooperM', 'plankSec', 'situps1min']) if (isNum(newTests[k])) m[k] = newTests[k];
-    if (isNum(newTests.run3kSec)) m.cooperM = Math.round(cooperFrom3k(newTests.run3kSec));
-    s.maxes = m;
+  let rule;
+  if (score === null) {
+    s = recomputeStages(s);
+    rule = 'Avaliação sem dados válidos';
+  } else if (statusBefore !== 'avaliada' || old === null) {
+    s = recomputeStages({ ...s, scores: { ...s.scores, [dim]: score } });
+    rule = 'Avaliação de dimensão provisória: nota recalculada livremente';
+  } else {
+    const target = applyRetest(old, stageFromScore(score, (state.sProg && state.sProg[dim]) || {}));
+    if (target >= old) s = recomputeStages({ ...s, scores: { ...s.scores, [dim]: Math.max(score, scoreForStage(target)) } });
+    else s = setStageDown(s, dim, target);
+    rule = 'Reteste: sobe livre, cai no máximo 1 estágio';
   }
   s = { ...s, lastRetestMonth: date.slice(0, 7) };
-  const mensal = s.days[date] && s.days[date].missions.find(m => m.kind === 'mensal' && !m.done);
+  const mensal = s.days[date] && s.days[date].missions.find(x => x.kind === 'mensal' && !x.done);
   if (mensal) s = completeMission(s, mensal.id, date);
-  return audit(s, date, 'reteste', { dim, newTests }, 'Reteste: sobe livre, cai no máximo 1 estágio', { antes: old, depois: s.stages[dim] });
+  s = autoProgress(s, date);
+  return audit(s, date, 'reteste', { dim, newTests }, rule, { antes: old, depois: s.stages[dim] });
 }
 
-const pick = (o, keys) => Object.fromEntries(keys.filter(k => isNum(o[k])).map(k => [k, o[k]]));
+export const applyRetestResult = applyEvaluation;
+
+// ---------- migração ----------
+/** Converte um estado salvo de versões anteriores para a atual. */
+export function migrateState(obj) {
+  if (!obj || obj.version === STATE_VERSION) return obj;
+  const s = { ...obj, scores: { ...obj.scores }, maxes: { bestLifts: {}, ...(obj.maxes || {}) } };
+  if (obj.version === 1) {
+    for (const d of ['forca', 'resistencia']) {
+      if (!CATEGORIES.some(c => c.dim === d && c.has(s.maxes))) s.scores[d] = null;
+    }
+  }
+  s.version = STATE_VERSION;
+  s.hunterName = typeof s.hunterName === 'string' ? s.hunterName : '';
+  for (const k of ['fichas', 'workouts', 'titles', 'goals', 'tasks', 'trainingLog']) if (!Array.isArray(s[k])) s[k] = [];
+  if (!s.weeklyClosed) s.weeklyClosed = {};
+  return recomputeStages(s);
+}
 
 // ---------- importação ----------
 export function validateImport(obj) {
   if (!obj || typeof obj !== 'object') return { ok: false, error: 'Arquivo vazio ou inválido.' };
-  if (obj.version !== STATE_VERSION) return { ok: false, error: 'Versão de backup não suportada.' };
+  if (obj.version !== 1 && obj.version !== STATE_VERSION) return { ok: false, error: 'Versão de backup não suportada.' };
   if (!obj.profile || !ISO_RE.test(obj.lastClosed || '')) return { ok: false, error: 'Backup sem perfil ou datas.' };
-  if (!obj.scores || !DIMENSIONS.every(d => isNum(obj.scores[d]))) return { ok: false, error: 'Notas inválidas no backup.' };
+  const nullable = d => d === 'forca' || d === 'resistencia';
+  if (!obj.scores || !DIMENSIONS.every(d => isNum(obj.scores[d]) || (nullable(d) && obj.scores[d] === null))) return { ok: false, error: 'Notas inválidas no backup.' };
+  if (obj.version === STATE_VERSION) for (const k of ['fichas', 'workouts']) if (!Array.isArray(obj[k])) return { ok: false, error: `Campo ${k} inválido.` };
   for (const k of ['tasks', 'trainingLog', 'audit']) if (!Array.isArray(obj[k])) return { ok: false, error: `Campo ${k} inválido.` };
   for (const k of ['days', 'history', 'settings', 'maxes', 'sealed', 'lastActivity', 'stages', 'overall']) if (!obj[k] || typeof obj[k] !== 'object') return { ok: false, error: `Campo ${k} inválido.` };
   return { ok: true };

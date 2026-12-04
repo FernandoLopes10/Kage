@@ -1,4 +1,4 @@
-import { esc, num, parseTime, toast, brDate, $, $$, WEEKDAYS } from './dom.js';
+import { WEEK_ORDER, esc, num, parseTime, toast, brDate, $, $$, WEEKDAYS } from './dom.js';
 import { declareRest, cancelRest, applyRetestResult, validateImport, addDays } from '../core/state.js';
 import { validateCalibration } from '../core/scoring.js';
 import { DIM_LABELS, DIMENSIONS } from '../core/rank.js';
@@ -7,7 +7,7 @@ import { stageInfo } from '../core/scale.js';
 
 const AUDIT_LABEL = {
   calibracao: 'Calibração', xp: 'XP', nota: 'Nota', reteste: 'Reteste', reincidencia: 'Reincidência', redencao: 'Redenção',
-  rebaixamento: 'Rebaixamento', dificuldade: 'Dificuldade', descanso: 'Descanso', meta: 'Meta', semana: 'Semana',
+  rebaixamento: 'Rebaixamento', dificuldade: 'Dificuldade', descanso: 'Descanso', meta: 'Meta', semana: 'Semana', treino: 'Treino',
 };
 
 export function renderMore(ctx, root) {
@@ -17,6 +17,7 @@ export function renderMore(ctx, root) {
   const auditList = s.audit.slice(-40).reverse();
 
   root.innerHTML = `
+    <div class="page-head"><h1 class="page-title">Mais</h1><div class="page-sub">Descanso, avaliações, rotina e backup</div></div>
     <div class="window">
       <div class="window-title">Declarar descanso</div>
       <p class="small muted">Descanso planejado: com antecedência, até 2 por semana. Imprevisto (doença, viagem): pode ser hoje. Dias declarados não contam como falha.</p>
@@ -26,11 +27,11 @@ export function renderMore(ctx, root) {
       ${rests.map(([d, t]) => `<div class="list-item row between"><span>${brDate(d)} · ${t === 'imprevisto' ? 'Imprevisto' : 'Descanso'}</span>${d > today ? `<button class="small danger" data-rc="${d}">Cancelar</button>` : ''}</div>`).join('')}
     </div>
 
-    <div class="window warn">
-      <div class="window-title">Reteste</div>
-      <p class="small muted">Refaça as provas de uma dimensão. O nível sobe livre e cai no máximo 1 estágio. Também tira o selo.</p>
+    <div class="window">
+      <div class="window-title">Avaliação e reteste</div>
+      <p class="small muted">Registre as provas de uma dimensão. Dimensão provisória ou não avaliada: a nota é recalculada livremente. Já avaliada: sobe livre e cai no máximo 1 estágio. Também tira o selo.</p>
       <label>Dimensão</label>
-      <select id="rtDim">${DIMENSIONS.map(d => `<option value="${d}">${DIM_LABELS[d]} — ${stageInfo(s.stages[d]).name}${s.sealed[d] ? ' (selado)' : ''}</option>`).join('')}</select>
+      <select id="rtDim">${DIMENSIONS.map(d => `<option value="${d}">${DIM_LABELS[d]} — ${s.stages[d] ? stageInfo(s.stages[d]).name : 'não avaliada'}${s.status && s.status[d] === 'provisoria' ? ' (provisória)' : ''}${s.sealed[d] && s.stages[d] ? ' (selada)' : ''}</option>`).join('')}</select>
       <div id="rtBody"></div>
       <div class="errors" id="rtErr"></div>
       <button class="primary block" id="rtGo">Registrar reteste</button>
@@ -38,9 +39,10 @@ export function renderMore(ctx, root) {
 
     <div class="window">
       <div class="window-title">Rotina</div>
+      <label>Nome de caçador</label><input id="sName" maxlength="24" value="${esc(s.hunterName || '')}">
       <label>Minutos livres por dia</label><input id="sMin" inputmode="numeric" value="${s.settings.minutesPerDay}">
       <label>Dias de academia</label>
-      <div class="chips">${WEEKDAYS.map((d, i) => `<span class="chip gd ${s.settings.gymDays.includes(i) ? 'on' : ''}" data-d="${i}">${d}</span>`).join('')}</div>
+      <div class="chips">${WEEK_ORDER.map(i => { const d = WEEKDAYS[i]; return `<span class="chip gd ${s.settings.gymDays.includes(i) ? 'on' : ''}" data-d="${i}">${d}</span>`; }).join('')}</div>
       <p class="small muted" style="margin-top:6px">Vale a partir das missões de amanhã.</p>
       <button class="block" id="sSave" style="margin-top:8px">Salvar rotina</button>
     </div>
@@ -89,7 +91,7 @@ export function renderMore(ctx, root) {
     const before = ctx.state.stages[dim];
     ctx.set(applyRetestResult(ctx.state, dim, tests, today));
     const after = ctx.state.stages[dim];
-    toast(after > before ? `Subiu para ${stageInfo(after).name}!` : after < before ? `Caiu para ${stageInfo(after).name}.` : 'Nível confirmado.');
+    toast(!after ? 'Resultado registrado.' : before === null ? `${DIM_LABELS[dim]} avaliada: ${stageInfo(after).name}.` : after > before ? `Subiu para ${stageInfo(after).name}!` : after < before ? `Caiu para ${stageInfo(after).name}.` : 'Nível confirmado.');
     renderMore(ctx, root);
   };
 
@@ -98,7 +100,8 @@ export function renderMore(ctx, root) {
     const min = num($('#sMin', root));
     if (!(min >= 10 && min <= 600)) return toast('Minutos livres: entre 10 e 600.');
     const gymDays = $$('.gd.on', root).map(c => Number(c.dataset.d));
-    ctx.set({ ...ctx.state, settings: { ...ctx.state.settings, minutesPerDay: min, gymDays } }, 'Rotina salva.');
+    const hunterName = $('#sName', root).value.trim().slice(0, 24) || ctx.state.hunterName;
+    ctx.set({ ...ctx.state, hunterName, settings: { ...ctx.state.settings, minutesPerDay: min, gymDays } }, 'Rotina salva.');
   };
 
   $('#bExp', root).onclick = () => {

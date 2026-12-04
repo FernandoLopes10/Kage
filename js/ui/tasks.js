@@ -9,6 +9,7 @@ export function renderTasks(ctx, root) {
   const doneGoals = s.goals.filter(g => g.done).slice(-5).reverse();
 
   root.innerHTML = `
+    <div class="page-head"><h1 class="page-title">Tarefas</h1><div class="page-sub">${tasks.filter(t => t.done).length} de ${tasks.length} concluídas hoje</div></div>
     <div class="window">
       <div class="window-title">Tarefas do dia</div>
       <div class="row"><input id="tNew" placeholder="Nova tarefa" maxlength="120"><button class="primary" id="tAdd">+</button></div>

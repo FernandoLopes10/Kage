@@ -2,7 +2,10 @@
 // `load` = carga acumulada do modelo × dificuldade global. Ajuste os números aqui.
 const r = Math.round;
 
-export const XP_BASE = { forca: 25, resistencia: 20, foco: 20, disciplina: 15, equilibrio: 15, extra: 10, penalidade: 40, mensal: 40 };
+export const XP_BASE = { forca: 25, resistencia: 20, foco: 20, disciplina: 15, equilibrio: 15, extra: 10, penalidade: 40, mensal: 40, avaliacao: 30 }
+
+// Máximo de missões de avaliação (testes pendentes) por dia.
+export const MAX_EVAL_PER_DAY = 2;;
 
 export const TEMPLATES = {
   treino_forca: {

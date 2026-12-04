@@ -1,5 +1,5 @@
 // Service worker do Kage: funciona offline (cache primeiro, atualiza em segundo plano).
-const CACHE = 'kage-v1';
+const CACHE = 'kage-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -10,12 +10,14 @@ const ASSETS = [
   "./css/style.css",
   "./js/app.js",
   "./js/core/day.js",
+  "./js/core/evaluation.js",
   "./js/core/missions.js",
   "./js/core/progress.js",
   "./js/core/rank.js",
   "./js/core/scale.js",
   "./js/core/scoring.js",
   "./js/core/state.js",
+  "./js/core/workouts.js",
   "./js/data/characters.js",
   "./js/data/exercises.json",
   "./js/data/missions.js",
@@ -23,6 +25,7 @@ const ASSETS = [
   "./js/store.js",
   "./js/ui/calibration.js",
   "./js/ui/dom.js",
+  "./js/ui/icons.js",
   "./js/ui/missions.js",
   "./js/ui/more.js",
   "./js/ui/status.js",

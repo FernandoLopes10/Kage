@@ -10,6 +10,8 @@ export function brDate(iso) {
 }
 
 export const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+/** Índices dos dias na ordem de exibição (segunda a domingo). */
+export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 export function toast(msg, ms = 2600) {
   const el = document.createElement('div');

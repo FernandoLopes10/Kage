@@ -8,7 +8,7 @@ function baseState(over = {}) {
     settings: { minutesPerDay: 90, gymDays: [1, 3, 5], restDays: {} },
     stages: { forca: 7, resistencia: 6, foco: 6, disciplina: 6 },
     overall: { stage: 6, balance: 'ok', weakest: 'foco', strongest: 'forca' },
-    maxes: { pushups: 30, focusMin: 25 },
+    maxes: { pushups: 30, pullups: 8, focusMin: 25, cooperM: 2300, plankSec: 90, bestLifts: { agachamento: 110 } },
     templateLoad: {}, templateCount: {}, difficulty: 1,
     pendingExtra: false, penalty: null, lastRetestMonth: '2026-12',
     ...over,
