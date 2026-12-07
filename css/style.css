@@ -19,6 +19,7 @@
 
 * { box-sizing: border-box; }
 html { background: var(--bg); }
+html, body { overflow-x: clip; }
 html, body { margin: 0; min-height: 100%; }
 body {
   color: var(--text);
@@ -246,6 +247,6 @@ p { margin: 0 0 8px; }
   box-shadow: 0 0 22px rgba(255, 0, 170, 0.35); max-width: 90%; text-align: center; font-size: 14px;
 }
 .timer { font: 800 46px var(--mono); text-align: center; color: #fff; text-shadow: 2px 0 var(--mag), -2px 0 var(--cyan); }
-.audit { font: 12px var(--mono); }
+.audit { font: 12px var(--mono); overflow-wrap: anywhere; word-break: break-word; }
 details summary { cursor: pointer; color: var(--cyan-soft); }
 a { color: var(--cyan); }

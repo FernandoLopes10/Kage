@@ -68,7 +68,7 @@ export function renderMore(ctx, root) {
 
     <div class="window">
       <div class="window-title">Sobre</div>
-      <p class="small">Kage v1 · "Evolua nas sombras."</p>
+      <p class="small">Kage v1.2 · "Evolua nas sombras."</p>
       <p class="small muted">Referências: StrengthLevel (padrões de força), ACSM via Topend Sports (flexões), Cooper 1968 (12 min), Strand et al. 2014 (prancha), USPIS/BYU (abdominais, aproximado), questionários inspirados na Escala Breve de Autocontrole (Tangney et al., 2004). Exercícios: free-exercise-db (domínio público). Os personagens pertencem aos seus autores; uso pessoal.</p>
     </div>`;
 
@@ -132,9 +132,18 @@ export function renderMore(ctx, root) {
   };
 }
 
+const DIM_SHORT = { forca: 'Força', resistencia: 'Resist.', foco: 'Foco', disciplina: 'Discipl.' };
+
+function fmtValue(v) {
+  if (v === null || v === undefined) return '—';
+  if (Array.isArray(v)) return v.join(' · ');
+  if (typeof v === 'object') return Object.entries(v).map(([k, x]) => `${DIM_SHORT[k] || k} ${x === null ? '—' : x}`).join(', ');
+  return String(v);
+}
+
 function summary(r) {
   if (!r || typeof r !== 'object') return String(r ?? '');
-  return Object.entries(r).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ');
+  return Object.entries(r).map(([k, v]) => `${k}: ${fmtValue(v)}`).join(' · ');
 }
 
 const inp = (id, label, ph = '') => `<div><label>${label}</label><input id="${id}" inputmode="decimal" placeholder="${ph}"></div>`;

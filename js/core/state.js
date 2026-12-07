@@ -143,7 +143,12 @@ export function addMissionProgress(state, id, amount, date) {
   if (!m || m.done) return state;
   const progress = (m.progress || 0) + amount;
   const s = updateMission(state, date, id, x => ({ ...x, progress }));
-  return progress >= m.target ? completeMission(s, id, date) : s;
+  return progress >= missionGoal(m) ? completeMission(s, id, date) : s;
+}
+
+/** Quantidade total exigida pela missão (flexões: séries × repetições). */
+export function missionGoal(m) {
+  return m.tpl === 'flexoes' ? m.target * (m.sets || 1) : m.target;
 }
 
 /** Progresso automático: tarefas concluídas, séries e minutos de cardio registrados no dia. */
@@ -154,6 +159,7 @@ export function autoProgress(state, date) {
   const logs = state.trainingLog.filter(l => l.date === date);
   const sets = logs.reduce((a, l) => a + (l.sets ? l.sets.length : 0), 0);
   const cardioMin = logs.reduce((a, l) => a + ((l.cardio && l.cardio.min) || 0), 0);
+  const pushupReps = logs.filter(l => l.exerciseId === PUSHUP_ID).reduce((a, l) => a + (l.sets || []).reduce((b, x) => b + x.reps, 0), 0);
   let s = state;
   for (const m of day.missions) {
     if (m.done) continue;
@@ -162,10 +168,10 @@ export function autoProgress(state, date) {
       if (c && c.has(s.maxes || {})) s = completeMission(s, m.id, date);
       continue;
     }
-    const value = m.tpl === 'tarefas' ? tasksDone : m.tpl === 'treino_forca' ? sets : m.tpl === 'cardio' ? cardioMin : null;
+    const value = m.tpl === 'tarefas' ? tasksDone : m.tpl === 'treino_forca' ? sets : m.tpl === 'cardio' ? cardioMin : m.tpl === 'flexoes' ? pushupReps : null;
     if (value === null) continue;
     s = updateMission(s, date, m.id, x => ({ ...x, progress: value }));
-    if (value >= m.target) s = completeMission(s, m.id, date);
+    if (value >= missionGoal(m)) s = completeMission(s, m.id, date);
   }
   return s;
 }

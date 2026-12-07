@@ -25,8 +25,14 @@ def serve():
     return httpd, httpd.server_address[1]
 
 
+OVERFLOW = []
+
+
 def shot(page, name):
     page.wait_for_timeout(250)
+    w = page.evaluate('[document.documentElement.scrollWidth, document.documentElement.clientWidth]')
+    if w[0] > w[1]:
+        OVERFLOW.append(f'{name}: largura {w[0]} > tela {w[1]}')
     page.screenshot(path=str(OUT / name), full_page=True)
 
 
@@ -75,6 +81,8 @@ def main():
         page.click('#next')
         # Passo 6: rotina
         page.fill('#minutesPerDay', '90')
+        for c in page.query_selector_all('.gymday.on'):
+            c.click()  # sem academia: o físico do dia vira flexões ou cardio
         page.click('#next')
         page.wait_for_selector('.hero-name')
         assert 'PROVISÓRIO' in page.inner_text('.hero'), 'rank provisório'
@@ -94,6 +102,14 @@ def main():
         page.click('[data-evalsave]')
         page.wait_for_timeout(300)
         shot(page, '05-missoes-avaliacao.png')
+
+        # Registro rápido da missão física (flexões ou cardio)
+        page.click('[data-quick]')
+        page.wait_for_selector('.quick-form')
+        shot(page, '05b-registro-rapido.png')
+        page.click('[data-quicksave]')
+        page.wait_for_timeout(300)
+        assert page.query_selector('.mission.done.kind-obrigatoria'), 'missão física concluída pelo registro'
 
         # Treino: criar ficha e registrar treino por ela
         page.goto(base + '#treino')
@@ -152,7 +168,8 @@ def main():
     httpd.shutdown()
     print('service worker registrado:', sw)
     print('erros:', errors or 'nenhum')
-    return 1 if errors else 0
+    print('estouro horizontal:', OVERFLOW or 'nenhum')
+    return 1 if errors or OVERFLOW else 0
 
 
 if __name__ == '__main__':

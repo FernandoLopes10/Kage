@@ -67,7 +67,7 @@ Para editar personagens, normas ou missões, altere os arquivos em `js/data/` e,
 ## Testes
 
 ```bash
-node --test                 # 82 testes das regras
+node --test                 # 86 testes das regras
 python3 tools/smoke.py      # percorre a interface no Chrome (requer Playwright)
 python3 tools/smoke.py /tmp/shots backup-v1.json   # também testa a migração de um backup antigo
 ```

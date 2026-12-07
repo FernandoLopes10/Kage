@@ -1,6 +1,7 @@
 import { esc, brDate, toast, num, parseTime, $, $$, WEEKDAYS } from './dom.js';
 import { icon } from './icons.js';
-import { completeMission, addMissionProgress, applyEvaluation } from '../core/state.js';
+import { completeMission, addMissionProgress, applyEvaluation, missionGoal } from '../core/state.js';
+import { saveWorkout } from '../core/workouts.js';
 import { DIM_LABELS } from '../core/rank.js';
 import { weeklyGoals, WEEKLY_XP } from '../core/day.js';
 import { categoryOf } from '../core/evaluation.js';
@@ -12,12 +13,19 @@ const KIND_LABEL = {
   obrigatoria: 'Diária', equilibrio: 'Equilíbrio', extra: 'Extra (reincidência)', penalidade: 'Penalidade · 24 h',
   mensal: 'Mensal · opcional', avaliacao: 'Avaliação · opcional',
 };
-const AUTO = { tarefas: 'Conclua tarefas na aba Tarefas', treino_forca: 'Registre o treino na aba Treino', cardio: 'Registre o cardio na aba Treino ou conclua aqui' };
+const AUTO = { tarefas: 'Conclua tarefas na aba Tarefas', treino_forca: 'Registre o treino na aba Treino' };
+const CARDIO_TYPES = [
+  ['Running_Treadmill', 'Corrida na esteira'], ['Trail_Running_Walking', 'Corrida ou caminhada na rua'], ['Walking_Treadmill', 'Caminhada na esteira'],
+  ['Bicycling', 'Bicicleta'], ['Bicycling_Stationary', 'Bicicleta ergométrica'], ['Elliptical_Trainer', 'Elíptico'],
+  ['Rowing_Stationary', 'Remo ergométrico'], ['Rope_Jumping', 'Pular corda'],
+];
+const nowHHMM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const TIMER_KEY = 'kage:timer';
 const WEEKDAY_FULL = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
 let tick = null;
 let openEval = null;
+let openQuick = null;
 
 function readTimer() {
   try { return JSON.parse(localStorage.getItem(TIMER_KEY) || 'null'); } catch { return null; }
@@ -85,6 +93,11 @@ export function renderMissions(ctx, root) {
     renderMissions(ctx, root);
   }));
   $$('[data-evalsave]', root).forEach(b => b.addEventListener('click', () => saveEval(ctx, root, missions.find(m => m.id === b.dataset.evalsave), today)));
+  $$('[data-quick]', root).forEach(b => b.addEventListener('click', () => {
+    openQuick = openQuick === b.dataset.quick ? null : b.dataset.quick;
+    renderMissions(ctx, root);
+  }));
+  $$('[data-quicksave]', root).forEach(b => b.addEventListener('click', () => saveQuick(ctx, root, missions.find(m => m.id === b.dataset.quicksave), today)));
 
   if (timer && timer.date === today) runTimer(ctx, root, timer);
 }
@@ -99,6 +112,47 @@ function evalForm(m) {
     <div class="errors" data-err="${m.id}"></div>
     <button class="small primary" data-evalsave="${m.id}">Registrar resultado</button>
   </div>`;
+}
+
+function quickForm(m) {
+  if (m.tpl === 'flexoes') {
+    const n = m.sets || 3;
+    return `<div class="quick-form" style="margin-top:10px">
+      <p class="small muted">Repetições de cada série. Fica registrado no treino de hoje.</p>
+      ${Array.from({ length: n }, (_, i) => `<div class="set"><span class="k">S${i + 1}</span><input data-qrep inputmode="numeric" value="${m.target}" aria-label="Série ${i + 1}"><span></span></div>`).join('')}
+      <div class="errors" data-qerr="${m.id}"></div>
+      <button class="small primary" data-quicksave="${m.id}">Registrar flexões</button></div>`;
+  }
+  return `<div class="quick-form" style="margin-top:10px">
+    <label>Tipo</label><select data-qtype>${CARDIO_TYPES.map(([id, n]) => `<option value="${id}">${n}</option>`).join('')}</select>
+    <div class="field-row"><div><label>Minutos</label><input data-qmin inputmode="decimal" value="${m.target}"></div><div><label>Km (opcional)</label><input data-qkm inputmode="decimal"></div></div>
+    <div class="errors" data-qerr="${m.id}"></div>
+    <button class="small primary" data-quicksave="${m.id}" style="margin-top:8px">Registrar cardio</button></div>`;
+}
+
+function saveQuick(ctx, root, m, today) {
+  const box = $(`[data-quicksave="${m.id}"]`, root).closest('.quick-form');
+  const err = $(`[data-qerr="${m.id}"]`, box);
+  let entries;
+  if (m.tpl === 'flexoes') {
+    const sets = $$('[data-qrep]', box).map(i => num(i)).filter(v => v !== undefined);
+    if (!sets.length || sets.some(v => !Number.isInteger(v) || v < 1 || v > 200)) { err.textContent = 'Cada série: de 1 a 200 repetições.'; return; }
+    entries = [{ exId: 'Pushups', name: 'Flexão', sets: sets.map(reps => ({ kg: 0, reps })) }];
+  } else {
+    const type = $('[data-qtype]', box);
+    const min = num($('[data-qmin]', box)), km = num($('[data-qkm]', box));
+    if (!(min > 0 && min <= 600)) { err.textContent = 'Minutos: de 1 a 600.'; return; }
+    if (km !== undefined && !(km > 0 && km <= 100)) { err.textContent = 'Km: de 0 a 100.'; return; }
+    entries = [{ exId: type.value, name: type.selectedOptions[0].textContent, sets: [], cardio: { min, km: km || 0 } }];
+  }
+  const before = ctx.state.xpTotal;
+  const r = saveWorkout(ctx.state, { date: today, time: nowHHMM(), fichaId: null, entries }, today);
+  if (r.error) { err.textContent = r.error; return; }
+  ctx.set(r.state);
+  openQuick = null;
+  const done = ctx.state.days[today].missions.find(x => x.id === m.id).done;
+  toast(done ? `Missão concluída: +${ctx.state.xpTotal - before} XP` : 'Registrado no treino de hoje. Ainda falta para concluir a missão.');
+  renderMissions(ctx, root);
 }
 
 function saveEval(ctx, root, m, today) {
@@ -133,7 +187,8 @@ function saveEval(ctx, root, m, today) {
 }
 
 function missionRow(m, timer) {
-  const prog = m.target && m.kind !== 'avaliacao' && m.kind !== 'mensal' ? `${Math.min(m.progress || 0, m.target)}/${m.target} ${esc(m.unit)}` : '';
+  const goal = missionGoal(m);
+  const prog = m.target && m.kind !== 'avaliacao' && m.kind !== 'mensal' ? `${Math.min(m.progress || 0, goal)}/${goal} ${esc(m.unit)}` : '';
   let actions = '';
   if (!m.done) {
     if (m.kind === 'avaliacao') {
@@ -146,8 +201,11 @@ function missionRow(m, timer) {
         : `<button class="small primary" data-timer="${m.id}">${icon('play')} Iniciar sessão</button> <button class="small" data-session="${m.id}">Já fiz 1 sessão</button>`;
     } else if (m.tpl === 'tarefas' || m.tpl === 'treino_forca') {
       actions = `<span class="small muted">${AUTO[m.tpl]}</span>`;
+    } else if (m.tpl === 'flexoes' || m.tpl === 'cardio') {
+      actions = `<span class="small muted">Conclui ao registrar no treino de hoje (aqui ou na aba Treino).</span>
+        <div style="margin-top:6px"><button class="small ${openQuick === m.id ? '' : 'primary'}" data-quick="${m.id}">${openQuick === m.id ? 'Fechar' : 'Registrar agora'}</button></div>${openQuick === m.id ? quickForm(m) : ''}`;
     } else {
-      actions = `<button class="small primary" data-done="${m.id}">Concluir</button>${m.tpl === 'cardio' ? ` <span class="small muted">${AUTO.cardio}</span>` : ''}`;
+      actions = `<button class="small primary" data-done="${m.id}">Concluir</button>`;
     }
   }
   return `
